@@ -1,0 +1,6 @@
+.git
+.github
+.freebuff
+*.md
+.gitignore
+*.db
