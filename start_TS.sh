@@ -31,8 +31,6 @@ if ! pgrep TorrServer >/dev/null 2>&1; then
     fi
 fi
 
-[ "$TS_RELEASE" != "latest" ] && curl -sI "$GIT_URL/tags/$TS_RELEASE" | grep -q "200 OK" && export TS_URL="$GIT_URL/tags/$TS_RELEASE"
-
 env | grep -v cron_task | awk 'NF{sub("=","=\"",$0);print $0"\""}' >/TS/cron.env
 $TS_UPDATE && . /update_TS.sh
 

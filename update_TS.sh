@@ -41,33 +41,21 @@ fi
 
 echo "$(date): TorrServer update..."
 
-# Build download URL: prefer GitHub Releases API (always up-to-date),
-# fall back to TS_URL (e.g. releases.yourok.ru) if available.
-TS_DOWNLOAD_URL=""
+# Always use GitHub Releases API for updates (always up-to-date)
 GITHUB_API="https://api.github.com/repos/YouROK/TorrServer/releases/latest"
 ARCH_NAME="$(uname)-$(ARCH_SED2)"
 
-# Try GitHub first
-GITHUB_DL=$(curl -sf "$GITHUB_API" | \
+echo "Checking GitHub Releases for updates..."
+TS_DOWNLOAD_URL=$(curl -sf "$GITHUB_API" | \
   grep -oE '"browser_download_url":\s*"[^"]+"' | \
   grep -oE 'https?://[^" ]+' | \
   grep -i "$ARCH_NAME" | \
   grep -v gst | grep -v AppImage | grep -v '.exe' | head -1) 2>/dev/null
 
-if [ -n "$GITHUB_DL" ]; then
-  TS_DOWNLOAD_URL="$GITHUB_DL"
-  echo "Using GitHub release: $TS_DOWNLOAD_URL"
-else
-  # Fallback to TS_URL (original behavior)
-  TS_DOWNLOAD_URL="$(curl -sf "$TS_URL" | grep -oE 'https?://[^" ]+' | grep -i "$(uname)" | grep -i "$(ARCH_SED2)" | grep -v gst | grep -v AppImage | head -1)" 2>/dev/null
-  if [ -n "$TS_DOWNLOAD_URL" ]; then
-    echo "Using fallback URL: $TS_DOWNLOAD_URL"
-  fi
-fi
-
 if [ -z "$TS_DOWNLOAD_URL" ]; then
-  echo "Error: Could not determine download URL"
+  echo "Error: Could not determine download URL from GitHub"
 else
+  echo "Downloading: $TS_DOWNLOAD_URL"
   wget --no-check-certificate --user-agent="$USER_AGENT" -qO /TS/updates/TorrServer --tries=3 "$TS_DOWNLOAD_URL"
   chmod +x /TS/updates/TorrServer
 

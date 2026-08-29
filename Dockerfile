@@ -1,11 +1,9 @@
 FROM ubuntu:latest
 LABEL maintainer="tarmets/tortor"
 
-ENV TS_URL=https://releases.yourok.ru/torr/server_release.json \
-    TS_RELEASE=latest TS_PORT=8090 \
+ENV TS_PORT=8090 \
     TS_UPDATE=true LINUX_UPDATE=true \
     TS_CONF_PATH=/TS/db TS_TORR_DIR=/TS/db/torrents \
-    GIT_URL=https://api.github.com/repos/YouROK/TorrServer/releases \
     FFBINARIES=https://ffbinaries.com/api/v1/version/latest \
     USER_AGENT="Mozilla/5.0 (X11; Linux x86_64; rv:77.0) Gecko/20100101 Firefox/77.0" \
     GODEBUG=madvdontneed=1
