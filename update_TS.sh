@@ -40,28 +40,58 @@ if [ -n "$BIP_URL" ]; then
 fi
 
 echo "$(date): TorrServer update..."
-wget --no-check-certificate --user-agent="$USER_AGENT" -qO /TS/updates/TorrServer --tries=3 \
-  "$(curl -s $TS_URL | grep -oE 'https?://[^" ]+' | grep -i "$(uname)" | grep -i "$(ARCH_SED2)")"
-chmod +x /TS/updates/TorrServer
 
-VER=$(/TS/updates/TorrServer --version 2>/dev/null)
-CUR=$(/TS/TorrServer --version 2>/dev/null)
-if [ -n "$VER" ] && [ "$VER" != "$CUR" ]; then
-  echo "Update to $VER..."
-  mkdir -p "$TS_CONF_PATH/backup" && cp -f /TS/TorrServer "$TS_CONF_PATH/backup/"
-  cp -f /TS/updates/TorrServer /TS/TorrServer && chmod +x /TS/TorrServer
-  pkill TorrServer 2>/dev/null
-  # Wait for port to be free before starting new process
-  RETRIES=0
-  while ss -tlnp | grep -q ":$TS_PORT "; do
-    RETRIES=$((RETRIES + 1))
-    if [ $RETRIES -ge 15 ]; then
-      echo "Port $TS_PORT still in use after 15s, force killing..."
-      kill -9 $(lsof -t -i:"$TS_PORT" 2>/dev/null) 2>/dev/null
-      sleep 2
-      break
-    fi
-    sleep 1
-  done
-  /TS/TorrServer --path="$TS_CONF_PATH/" --torrentsdir="$TS_TORR_DIR" --port="$TS_PORT" $TS_OPTIONS &
+# Build download URL: prefer GitHub Releases API (always up-to-date),
+# fall back to TS_URL (e.g. releases.yourok.ru) if available.
+TS_DOWNLOAD_URL=""
+GITHUB_API="https://api.github.com/repos/YouROK/TorrServer/releases/latest"
+ARCH_NAME="$(uname)-$(ARCH_SED2)"
+
+# Try GitHub first
+GITHUB_DL=$(curl -sf "$GITHUB_API" | \
+  grep -oE '"browser_download_url":\s*"[^"]+"' | \
+  grep -oE 'https?://[^" ]+' | \
+  grep -i "$ARCH_NAME" | \
+  grep -v gst | grep -v AppImage | grep -v '.exe' | head -1) 2>/dev/null
+
+if [ -n "$GITHUB_DL" ]; then
+  TS_DOWNLOAD_URL="$GITHUB_DL"
+  echo "Using GitHub release: $TS_DOWNLOAD_URL"
+else
+  # Fallback to TS_URL (original behavior)
+  TS_DOWNLOAD_URL="$(curl -sf "$TS_URL" | grep -oE 'https?://[^" ]+' | grep -i "$(uname)" | grep -i "$(ARCH_SED2)" | grep -v gst | grep -v AppImage | head -1)" 2>/dev/null
+  if [ -n "$TS_DOWNLOAD_URL" ]; then
+    echo "Using fallback URL: $TS_DOWNLOAD_URL"
+  fi
+fi
+
+if [ -z "$TS_DOWNLOAD_URL" ]; then
+  echo "Error: Could not determine download URL"
+else
+  wget --no-check-certificate --user-agent="$USER_AGENT" -qO /TS/updates/TorrServer --tries=3 "$TS_DOWNLOAD_URL"
+  chmod +x /TS/updates/TorrServer
+
+  VER=$(/TS/updates/TorrServer --version 2>/dev/null)
+  CUR=$(/TS/TorrServer --version 2>/dev/null)
+  if [ -n "$VER" ] && [ "$VER" != "$CUR" ]; then
+    echo "Update to $VER..."
+    mkdir -p "$TS_CONF_PATH/backup" && cp -f /TS/TorrServer "$TS_CONF_PATH/backup/"
+    cp -f /TS/updates/TorrServer /TS/TorrServer && chmod +x /TS/TorrServer
+    pkill TorrServer 2>/dev/null
+    # Wait for port to be free before starting new process
+    RETRIES=0
+    while ss -tlnp | grep -q ":$TS_PORT "; do
+      RETRIES=$((RETRIES + 1))
+      if [ $RETRIES -ge 15 ]; then
+        echo "Port $TS_PORT still in use after 15s, force killing..."
+        kill -9 $(lsof -t -i:"$TS_PORT" 2>/dev/null) 2>/dev/null
+        sleep 2
+        break
+      fi
+      sleep 1
+    done
+    /TS/TorrServer --path="$TS_CONF_PATH/" --torrentsdir="$TS_TORR_DIR" --port="$TS_PORT" $TS_OPTIONS &
+  else
+    echo "TorrServer is up to date ($CUR)"
+  fi
 fi
