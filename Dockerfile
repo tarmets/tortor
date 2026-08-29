@@ -14,7 +14,7 @@ COPY start_TS.sh update_TS.sh /
 
 RUN chmod a+x /start_TS.sh /update_TS.sh && \
     apt-get update && apt-get upgrade -y && \
-    apt-get install --no-install-recommends -y ca-certificates tzdata wget curl procps cron file jq unzip && \
+    apt-get install --no-install-recommends -y ca-certificates tzdata wget curl procps cron file jq unzip iproute2 lsof && \
     apt-get clean && mkdir -p /TS "$TS_CONF_PATH" && chmod 666 /TS "$TS_CONF_PATH" && \
     wget --no-check-certificate --user-agent="$USER_AGENT" -qO /TS/TorrServer --tries=3 \
     "$(curl -s $TS_URL | grep -oE 'https?://[^\" ]+' | grep -i "$(uname)" | \

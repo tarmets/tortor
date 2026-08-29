@@ -23,7 +23,18 @@ if [ -n "$BIP_URL" ]; then
     rm -f "bip_raw.$EXT"
     if [ $(wc -l <bip.txt) -gt 0 ]; then
       cp -f bip.txt "$TS_CONF_PATH/bip.txt" && chmod a+r "$TS_CONF_PATH/bip.txt"
-      pkill TorrServer 2>/dev/null; sleep 2
+      pkill TorrServer 2>/dev/null
+      # Wait for port to be free before starting new process
+      RETRIES=0
+      while ss -tlnp | grep -q ":$TS_PORT "; do
+        RETRIES=$((RETRIES + 1))
+        if [ $RETRIES -ge 15 ]; then
+          kill -9 $(lsof -t -i:"$TS_PORT" 2>/dev/null) 2>/dev/null
+          sleep 2
+          break
+        fi
+        sleep 1
+      done
       cd "$TS_TORR_DIR" && /TS/TorrServer --path="$TS_CONF_PATH/" --torrentsdir="$TS_TORR_DIR" --port="$TS_PORT" $TS_OPTIONS &
     fi
 fi
@@ -39,6 +50,18 @@ if [ -n "$VER" ] && [ "$VER" != "$CUR" ]; then
   echo "Update to $VER..."
   mkdir -p "$TS_CONF_PATH/backup" && cp -f /TS/TorrServer "$TS_CONF_PATH/backup/"
   cp -f /TS/updates/TorrServer /TS/TorrServer && chmod +x /TS/TorrServer
-  pkill TorrServer 2>/dev/null; sleep 2
+  pkill TorrServer 2>/dev/null
+  # Wait for port to be free before starting new process
+  RETRIES=0
+  while ss -tlnp | grep -q ":$TS_PORT "; do
+    RETRIES=$((RETRIES + 1))
+    if [ $RETRIES -ge 15 ]; then
+      echo "Port $TS_PORT still in use after 15s, force killing..."
+      kill -9 $(lsof -t -i:"$TS_PORT" 2>/dev/null) 2>/dev/null
+      sleep 2
+      break
+    fi
+    sleep 1
+  done
   /TS/TorrServer --path="$TS_CONF_PATH/" --torrentsdir="$TS_TORR_DIR" --port="$TS_PORT" $TS_OPTIONS &
 fi
