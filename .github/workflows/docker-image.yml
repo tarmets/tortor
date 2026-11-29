@@ -6,6 +6,9 @@ on:
     tags: ["v*"]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "15 3 * * *"
+  workflow_dispatch:
 
 jobs:
   build:
@@ -18,10 +21,30 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
+      - name: Test container
+        run: |
+          docker buildx build . --no-cache --load --platform linux/amd64 --tag torrserver-smoke
+          docker run -d --name torrserver-smoke -e LINUX_UPDATE=false -e TZ=UTC torrserver-smoke
+          trap 'docker logs torrserver-smoke; docker rm -f torrserver-smoke' EXIT
+          ready=false
+          for i in $(seq 1 180); do
+            if docker exec torrserver-smoke sh -c 'pgrep -x TorrServer >/dev/null && pgrep -x cron >/dev/null'; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          [ "$ready" = true ]
+          latest="$(curl -fsSL https://api.github.com/repos/YouROK/TorrServer/releases/latest | jq -r .tag_name)"
+          version="$(docker exec torrserver-smoke /TS/TorrServer --version)"
+          [ "$version" = "TorrServer $latest" ]
+
       - name: Login to GHCR
+        if: github.event_name != 'pull_request'
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
       - name: Login to Docker Hub (if secrets set)
+        if: github.event_name != 'pull_request'
         run: |
           if [ -n "${{ secrets.DOCKER_USERNAME }}" ] && [ -n "${{ secrets.DOCKER_PASSWORD }}" ]; then
             echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
@@ -32,17 +55,19 @@ jobs:
       - name: Build and push
         run: |
           TAGS="--tag ghcr.io/${{ github.repository }}:latest"
-          if [ -n "${{ secrets.DOCKER_USERNAME }}" ]; then
+          if [ -n "${{ secrets.DOCKER_USERNAME }}" ] && [ -n "${{ secrets.DOCKER_PASSWORD }}" ]; then
             TAGS="$TAGS --tag ${{ secrets.DOCKER_USERNAME }}/tortor:latest"
           fi
           # If this is a version tag (e.g. v1.0, v2.3.1), also tag with the version
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             VER="${{ github.ref_name }}"
             TAGS="$TAGS --tag ghcr.io/${{ github.repository }}:${VER}"
-            if [ -n "${{ secrets.DOCKER_USERNAME }}" ]; then
+            if [ -n "${{ secrets.DOCKER_USERNAME }}" ] && [ -n "${{ secrets.DOCKER_PASSWORD }}" ]; then
               TAGS="$TAGS --tag ${{ secrets.DOCKER_USERNAME }}/tortor:${VER}"
             fi
             echo "Will also push version tags: ${VER}"
           fi
-          docker buildx build . --push --file Dockerfile $TAGS \
+          PUSH="--push"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then PUSH=""; fi
+          docker buildx build . $PUSH --no-cache --file Dockerfile $TAGS \
             --platform linux/amd64,linux/arm64,linux/arm/v7

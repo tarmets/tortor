@@ -13,14 +13,15 @@ COPY start_TS.sh update_TS.sh /
 RUN chmod a+x /start_TS.sh /update_TS.sh && \
     apt-get update && apt-get upgrade -y && \
     apt-get install --no-install-recommends -y ca-certificates tzdata wget curl procps cron file jq unzip iproute2 lsof && \
-    apt-get clean && mkdir -p /TS "$TS_CONF_PATH" && chmod 666 /TS "$TS_CONF_PATH" && \
-    wget --no-check-certificate --user-agent="$USER_AGENT" -qO /TS/TorrServer --tries=3 \
-    "$(curl -s $TS_URL | grep -oE 'https?://[^\" ]+' | grep -i "$(uname)" | \
-    grep -i "$(dpkg --print-architecture | sed 's/armhf/arm7/g; s/i386/386/g')")" && \
+    apt-get clean && mkdir -p /TS "$TS_CONF_PATH" && \
+    arch="$(dpkg --print-architecture | sed 's/^armhf$/arm7/; s/^i386$/386/')" && \
+    url="$(curl -fsSL --retry 3 https://api.github.com/repos/YouROK/TorrServer/releases/latest | \
+    jq -er --arg name "TorrServer-linux-$arch" '.assets[] | select(.name == $name) | .browser_download_url')" && \
+    wget --user-agent="$USER_AGENT" -qO /TS/TorrServer --tries=3 "$url" && \
     chmod +x /TS/TorrServer && \
-    wget --no-check-certificate --user-agent="$USER_AGENT" -qO /tmp/ffprobe.zip --tries=3 \
-    "$(curl -s $FFBINARIES | jq -r '.bin | .[].ffprobe' | grep linux | \
-    grep -iE "$(dpkg --print-architecture | sed 's/amd64/linux-64/g; s/arm64/linux-arm-64/g; s/armhf/linux-armhf-32/g')")" && \
+    /TS/TorrServer --version && \
+    wget --user-agent="$USER_AGENT" -qO /tmp/ffprobe.zip --tries=3 \
+    "$(curl -fsSL --retry 3 "$FFBINARIES" | jq -er --arg arch "$(dpkg --print-architecture | sed 's/^amd64$/linux-64/; s/^arm64$/linux-arm64/; s/^armhf$/linux-armhf/')" '.bin[$arch].ffprobe')" && \
     unzip -o /tmp/ffprobe.zip ffprobe -d /usr/local/bin && \
     chmod +x /usr/local/bin/* && touch /var/log/cron.log && \
     ln -sf /proc/1/fd/1 /var/log/cron.log
